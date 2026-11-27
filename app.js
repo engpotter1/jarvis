@@ -1,25 +1,49 @@
 const $=s=>document.querySelector(s),LS=localStorage;
 const J=(k,d)=>{try{return JSON.parse(LS.getItem(k))??d}catch{return d}};
-const P={gemini:['https://generativelanguage.googleapis.com/v1beta/openai','gemini-flash-latest'],openai:['https://api.openai.com/v1','gpt-4o-mini']};
-let cfg=J('j_cfg',{prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:'0'});if(!cfg.key)cfg={prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:cfg.tts||'0'};else if(!cfg.prov)cfg.prov=cfg.url.includes('openai.com')?'openai':'custom';
+const DEF=[
+{id:'gemini',name:'Google Gemini',url:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-flash-latest',key:'',on:true,link:'aistudio.google.com/apikey'},
+{id:'gemini-lite',name:'Google Gemini Flash-Lite (same key)',url:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-flash-lite-latest',key:'',on:true,keyFrom:'gemini'},
+{id:'openrouter',name:'OpenRouter (free models)',url:'https://openrouter.ai/api/v1',model:'openrouter/free',key:'',on:true,link:'openrouter.ai/keys'},
+{id:'groq',name:'Groq',url:'https://api.groq.com/openai/v1',model:'llama-3.3-70b-versatile',key:'',on:true,link:'console.groq.com/keys'},
+{id:'mistral',name:'Mistral (may need phone verification)',url:'https://api.mistral.ai/v1',model:'mistral-large-latest',key:'',on:false,link:'console.mistral.ai'},
+{id:'pollinations',name:'Pollinations (no key, last resort)',url:'https://text.pollinations.ai/openai',model:'openai-fast',key:'',on:true,nokey:true},
+{id:'custom',name:'Custom OpenAI-compatible',url:'',model:'',key:'',on:false}];
+let cfg=J('j_cfg',null);
+if(!cfg||!cfg.chain){const old=cfg||{};cfg={tts:old.tts||'0',chain:DEF.map(d=>({...d}))};
+ if(old.key&&old.url){const m=cfg.chain.find(c=>old.url.includes(c.id==='gemini'?'googleapis':c.id));const t=m||cfg.chain.find(c=>c.id==='custom');t.key=old.key;t.on=true;if(!m){t.url=old.url;t.model=old.model}}}
+// add any new default providers missing from a saved chain
+DEF.forEach(d=>{if(!cfg.chain.some(c=>c.id===d.id))cfg.chain.push({...d})});
 let hist=J('j_hist',[]),mem=J('j_mem',[]),lastSite=J('j_site','');
 const save=()=>{LS.j_cfg=JSON.stringify(cfg);LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSON.stringify(mem);LS.j_site=JSON.stringify(lastSite)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on')});
 const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function add(role,text){const d=document.createElement('div');d.className='m '+(role=='user'?'u':'a');d.textContent=text;$('#log').append(d);$('#log').scrollTop=1e9;return d}
 function sys(){return `You are JARVIS, the personal AI assistant of Hamza (like Tony Stark's J.A.R.V.I.S, but real). Be sharp, warm, a little witty, concise. Reply in the user's language (Egyptian Arabic or English). You can build websites: when asked, output a full single-file HTML page inside a \`\`\`html block and it will appear in the Builder tab. Never claim to have done things you cannot do from a browser (no emails, payments, calls). To store a fact about the user, end your reply with a line: REMEMBER: <fact>.\nCurrent time: ${new Date().toString()}\nKnown facts about the user:\n${mem.map(m=>'- '+m).join('\n')||'(none yet)'}`}
-async function ask(messages){
- if(!cfg.key)throw Error('Add your API key in Settings first (Gemini keys are free at aistudio.google.com/apikey).');
- const r=await fetch(cfg.url.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model,messages})});
- if(!r.ok)throw Error('API '+r.status+': '+(await r.text()).slice(0,200));
- return (await r.json()).choices[0].message.content}
+let lastVia='';
+async function callOne(p,messages,ms=30000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ try{const r=await fetch(p.url.replace(/\/$/,'')+'/chat/completions',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json',...(p.key?{Authorization:'Bearer '+p.key}:{})},body:JSON.stringify({model:p.model,messages})});
+  if(!r.ok)throw Error(r.status+' '+(await r.text()).slice(0,120));
+  const j=await r.json();const txt=j.choices?.[0]?.message?.content;if(!txt)throw Error('empty reply');return txt}
+ finally{clearTimeout(t)}}
+async function ask(messages,ms){
+ const kf=p=>p.keyFrom?(cfg.chain.find(c=>c.id===p.keyFrom)||{}).key||'':p.key;
+ const list=cfg.chain.filter(p=>p.on&&p.url&&p.model&&(kf(p)||p.nokey)).map(p=>({...p,key:kf(p)}));
+ if(!list.length)throw Error('Add at least one API key in Settings.');
+ const errs=[];
+ for(const p of list){
+  setStatus('trying '+p.name.split(' (')[0]+'…');
+  try{const out=await callOne(p,messages,ms);lastVia=p.name.split(' (')[0];setStatus('online · '+lastVia);return out}
+  catch(e){errs.push(p.name.split(' (')[0]+': '+(e.name=='AbortError'?'timed out':e.message))}}
+ setStatus('all providers failed');throw Error('All providers failed:\n'+errs.join('\n'))}
+function setStatus(t){$('#status').textContent=t}
 function post(txt){
  const m=txt.match(/```html\n([\s\S]*?)```/);if(m){lastSite=m[1];save();$('#pv').srcdoc=lastSite}
  txt=txt.replace(/\n?REMEMBER:\s*(.+)$/gm,(_,f)=>{if(!mem.includes(f.trim()))mem.push(f.trim());renderMem();return ''});return txt.trim()}
 function speak(t){if(cfg.tts!='1'||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g,' code '));u.lang=/[\u0600-\u06ff]/.test(t)?'ar-EG':'en-GB';speechSynthesis.speak(u)}
 async function send(text){
  add('user',text);hist.push({role:'user',content:text});const w=add('a','…');$('#reactor').classList.add('busy');
- try{const out=post(await ask([{role:'system',content:sys()},...hist.slice(-30)]));hist.push({role:'assistant',content:out});w.textContent=out;speak(out)}
+ try{const out=post(await ask([{role:'system',content:sys()},...hist.slice(-30)]));hist.push({role:'assistant',content:out});w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
  catch(e){w.textContent='⚠ '+e.message;hist.pop()}
  $('#reactor').classList.remove('busy');save()}
 $('#f').onsubmit=e=>{e.preventDefault();const t=$('#in').value.trim();if(!t)return;$('#in').value='';send(t)};
@@ -27,18 +51,26 @@ $('#in').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();$('#f'
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('#mic').onclick=()=>{if(!SR)return alert('Voice input not supported in this browser');const r=new SR();r.lang=/[\u0600-\u06ff]/.test($('#in').value)?'ar-EG':'en-US';r.onresult=e=>{$('#in').value=e.results[0][0].transcript;$('#f').requestSubmit()};r.start()};
 $('#bgo').onclick=async()=>{const p=$('#bp').value.trim();if(!p)return;$('#bgo').textContent='Building…';
- try{const o=await ask([{role:'system',content:'You are a senior web designer. Output ONE complete responsive single-file HTML page (inline CSS/JS, modern, animated, no external deps) in a ```html block, nothing else.'},{role:'user',content:p+(lastSite?'\n\nModify this existing page:\n'+lastSite.slice(0,12000):'')}]);post(o)}catch(e){alert(e.message)}$('#bgo').textContent='Build'};
+ try{const o=await ask([{role:'system',content:'You are a senior web designer. Output ONE complete responsive single-file HTML page (inline CSS/JS, modern, animated, no external deps) in a ```html block, nothing else.'},{role:'user',content:p+(lastSite?'\n\nModify this existing page:\n'+lastSite.slice(0,12000):'')}],90000);post(o)}catch(e){alert(e.message)}$('#bgo').textContent='Build'};
 $('#bdl').onclick=()=>{if(!lastSite)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastSite],{type:'text/html'}));a.download='site.html';a.click()};
 $('#bsv').onclick=()=>{if(lastSite){mem.push('Last site built: '+lastSite.slice(0,120).replace(/\s+/g,' '));renderMem();save()}};
 function renderMem(){$('#ml').innerHTML=mem.map((m,i)=>`<li><span>${esc(m)}</span><button data-i="${i}">✕</button></li>`).join('');$('#ml').querySelectorAll('button').forEach(b=>b.onclick=()=>{mem.splice(+b.dataset.i,1);renderMem();save()});save()}
 $('#ma').onclick=()=>{const v=$('#mi').value.trim();if(v){mem.push(v);$('#mi').value='';renderMem()}};
 $('#mc').onclick=()=>{if(confirm('Clear all memory?')){mem=[];renderMem()}};
 $('#mx').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mem.join('\n')]));a.download='jarvis-memory.txt';a.click()};
-['url','model','key','tts','prov'].forEach(k=>$('#s_'+k).value=cfg[k]||'');
-$('#s_prov').onchange=()=>{const p=P[$('#s_prov').value];if(p){$('#s_url').value=p[0];$('#s_model').value=p[1]}};
-$('#s_list').onclick=async()=>{try{const r=await fetch($('#s_url').value.replace(/\/$/,'')+'/models',{headers:{Authorization:'Bearer '+$('#s_key').value.trim()}});if(!r.ok)throw Error(r.status);const j=await r.json();$('#models').innerHTML=(j.data||[]).map(m=>'<option value="'+esc(String(m.id).replace('models/',''))+'">').join('');$('#s_msg').textContent=(j.data||[]).length+' models loaded. Tap the Model field to pick.'}catch(e){$('#s_msg').textContent='Could not load models: '+e.message}};
-$('#s_save').onclick=()=>{['url','model','key','tts','prov'].forEach(k=>cfg[k]=$('#s_'+k).value.trim());save();$('#s_msg').textContent='Saved.'};
+$('#s_tts').value=cfg.tts||'0';
+function renderChain(){const el=$('#chain');el.innerHTML='';cfg.chain.forEach((p,i)=>{const d=document.createElement('div');d.className='prov';
+ d.innerHTML=`<div class="ph"><b>${i+1}. ${esc(p.name)}</b><span><button data-a="up">↑</button><button data-a="dn">↓</button></span></div>
+ <label class="chk"><input type="checkbox" ${p.on?'checked':''} data-f="on"> enabled</label>
+ ${p.id==='custom'?`<input data-f="url" placeholder="Base URL" value="${esc(p.url)}">`:''}
+ <input data-f="model" placeholder="Model" value="${esc(p.model)}">
+ ${(p.nokey||p.keyFrom)?'':`<input data-f="key" type="password" placeholder="API key${p.link?' ('+p.link+')':''}" value="${esc(p.key)}">`}
+ <div class="row"><button data-a="test">Test</button><span class="hint" data-r></span></div>`;
+ d.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;if(a=='up'&&i>0)[cfg.chain[i-1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i-1]];if(a=='dn'&&i<cfg.chain.length-1)[cfg.chain[i+1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i+1]];if(a=='test'){readChain();const r=d.querySelector('[data-r]');r.textContent='testing…';try{const q={...cfg.chain[i]};if(q.keyFrom)q.key=(cfg.chain.find(c=>c.id===q.keyFrom)||{}).key||'';await callOne(q,[{role:'user',content:'Reply with: ok'}]);r.textContent='✓ works'}catch(x){r.textContent='✗ '+x.message}return}readChain();renderChain()};
+ el.append(d)})}
+function readChain(){document.querySelectorAll('#chain .prov').forEach((d,i)=>{d.querySelectorAll('[data-f]').forEach(f=>{cfg.chain[i][f.dataset.f]=f.type=='checkbox'?f.checked:f.value.trim()})})}
+$('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;save();$('#s_msg').textContent='Saved.'};
 $('#s_clear').onclick=()=>{hist=[];$('#log').innerHTML='';save();greet()};
 function greet(){add('a','At your service, Hamza. How can I help?')}
-hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();if(lastSite)$('#pv').srcdoc=lastSite;
+hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();renderChain();if(lastSite)$('#pv').srcdoc=lastSite;
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
