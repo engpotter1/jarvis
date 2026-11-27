@@ -1,0 +1,108 @@
+/* JARVIS natural voice: Gemini TTS replies + Gemini Live hands-free talk mode. Audio goes only to the primary Gemini provider. */
+(()=>{
+const $=s=>document.querySelector(s),LS=localStorage;
+const AR=()=>(LS.j_lang||'en')=='ar';
+const VOICES=[['Achird','Friendly'],['Charon','Informative'],['Puck','Upbeat'],['Orus','Firm'],['Zubenelgenubi','Casual'],['Sadaltager','Knowledgeable'],['Fenrir','Excitable'],['Iapetus','Clear'],['Algieba','Smooth'],['Umbriel','Easy-going'],['Kore','Firm (f)'],['Zephyr','Bright (f)'],['Aoede','Breezy (f)'],['Sulafat','Warm (f)'],['Leda','Youthful (f)'],['Callirrhoe','Easy-going (f)']];
+const STYLE='Speak casual Egyptian Arabic (Cairo street dialect, not formal Arabic), like a relaxed close friend chatting. Natural conversational pace, warm, a little playful, short natural pauses. Pronounce ق as a glottal stop and ج as hard g the Egyptian way.';
+let V;try{V=JSON.parse(LS.j_voice||'{}')}catch{V={}}V=Object.assign({engine:'gemini',voice:'Achird',model:'gemini-3.8-flash-tts'},V);
+const saveV=()=>LS.j_voice=JSON.stringify(V);
+const T_=(a,e)=>AR()?a:e;
+/* key: only the primary provider, only if it is Gemini */
+function gemKey(){try{const pid=cfg.primary||(typeof firstUsable=='function'?firstUsable():'');if(pid!=='gemini'&&pid!=='gemini-lite')return '';const g=cfg.chain.find(c=>c.id==='gemini');return g&&g.key||''}catch{return ''}}
+/* audio context */
+let AC=null;const ctx=()=>{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume();return AC};
+['pointerdown','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>{try{ctx()}catch{}},{once:false,passive:true}));
+/* text cleaning for speech */
+function clean(t){return t.replace(/```[\s\S]*?```/g,' ').replace(/\n?via .*$/gm,'').replace(/https?:\/\/\S+/g,' ').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/[*_#>`~|]/g,'').replace(/^\s*[-•]\s+/gm,'').replace(/\n+/g,'. ').replace(/\s+/g,' ').trim()}
+function chunks(t){const s=t.split(/(?<=[.!?؟،…])\s+/),out=[];let cur='';s.forEach(x=>{if((cur+' '+x).length>200&&cur){out.push(cur);cur=x}else cur=(cur?cur+' ':'')+x});if(cur)out.push(cur);return out.slice(0,12)}
+/* decode */
+const b64u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+function findAudio(o,acc=[]){if(!o||typeof o!='object')return acc;const d=o.data||(o.inlineData&&o.inlineData.data)||(o.inline_data&&o.inline_data.data);const m=o.mime_type||o.mimeType||(o.inlineData&&o.inlineData.mimeType)||(o.inline_data&&o.inline_data.mime_type)||'';if(typeof d=='string'&&d.length>400&&(/audio|wav|l16|pcm/i.test(m)||!m))acc.push({d,m});for(const k in o)if(typeof o[k]=='object')findAudio(o[k],acc);return acc}
+async function toBuffer(a){const u=b64u8(a.d);const c=ctx();if(u[0]==0x52&&u[1]==0x49&&u[2]==0x46)return await c.decodeAudioData(u.buffer.slice(0));
+ const rate=+((a.m.match(/rate=(\d+)/)||[])[1]||24000);const n=Math.floor(u.length/2),b=c.createBuffer(1,n,rate),ch=b.getChannelData(0),dv=new DataView(u.buffer);for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;return b}
+/* Gemini TTS: Interactions API (3.8 models) first, then generateContent TTS models */
+window.__ttsLast={};
+async function post(url,key,body,ms=40000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});if(!r.ok)throw Error(r.status+' '+(await r.text()).slice(0,140));return await r.json()}finally{clearTimeout(t)}}
+async function geminiTTS(text,key,opt={}){const voice=opt.voice||V.voice,errs=[];const order=(sessionStorage.j_tts_ok||'int').split(',');
+ const tries={
+  int:async()=>{for(const m of [V.model,V.model.includes('lite')?'gemini-3.8-flash-tts':'gemini-3.8-flash-lite-tts']){try{const j=await post('https://generativelanguage.googleapis.com/v1beta/interactions',key,{model:m,input:[{type:'user_input',content:[{type:'text',text,annotations:[{type:'speech_metadata',style:STYLE}]}]}],response_format:{type:'audio'},generation_config:{speech_config:[{voice}]}});const a=findAudio(j)[0];if(a)return {buf:await toBuffer(a),eng:'interactions/'+m}}catch(e){errs.push(m+': '+e.message)}}throw Error('x')},
+  gen:async()=>{for(const m of ['gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts']){try{const j=await post('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',key,{contents:[{parts:[{text:STYLE+'\n\n'+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}});const a=findAudio(j)[0];if(a)return {buf:await toBuffer(a),eng:'generateContent/'+m}}catch(e){errs.push(m+': '+e.message)}}throw Error('x')}};
+ for(const k of [...new Set([...order,'int','gen'])]){try{const r=await tries[k]();sessionStorage.j_tts_ok=k;window.__ttsLast={ok:true,eng:r.eng};return r.buf}catch{}}
+ window.__ttsLast={ok:false,err:errs.join(' | ')};throw Error(errs[errs.length-1]||'tts failed')}
+/* playback */
+let playTok=0,cur=null;
+function stopAll(){playTok++;try{cur&&cur.stop()}catch{}cur=null;if(window.speechSynthesis)speechSynthesis.cancel();document.body.classList.remove('speaking')}
+function playBuf(buf,tok){return new Promise(res=>{if(tok!==playTok)return res();const c=ctx(),s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);cur=s;s.onended=()=>res();s.start()})}
+function toast(t){const e=$('#vtoast');if(!e)return;e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+async function say(raw,opt={}){stopAll();const tok=playTok,text=clean(raw);if(!text)return;const key=gemKey();
+ if(V.engine=='gemini'&&key){const parts=chunks(text);const jobs=parts.map((p,i)=>i<2?geminiTTS(p,key,opt):null);document.body.classList.add('speaking');
+  try{for(let i=0;i<parts.length;i++){if(tok!==playTok)return;if(!jobs[i])jobs[i]=geminiTTS(parts[i],key,opt);if(jobs[i+2]===undefined&&parts[i+2])jobs[i+2]=geminiTTS(parts[i+2],key,opt);const b=await jobs[i];await playBuf(b,tok)}document.body.classList.remove('speaking');return}
+  catch(e){document.body.classList.remove('speaking');if(tok!==playTok)return;toast(T_('الصوت الطبيعي مش شغال دلوقتي، هستخدم صوت المتصفح.','Natural voice failed, using the browser voice.'))}}
+ (window.__browserSpeak||(()=>{}))(text)}
+window.__tts={say,stop:stopAll,gemKey,geminiTTS,V:()=>V,clean,chunks};
+/* Settings block */
+const set=$('#set'),saveRow=$('#s_save')&&$('#s_save').parentElement;
+if(set&&saveRow){const box=document.createElement('div');box.id='vbox';box.innerHTML=`<h4 id="vh"></h4><p class="hint" id="vp"></p>
+<label><span id="vl1"></span><select id="v_eng"><option value="gemini">Gemini (natural)</option><option value="browser">Browser (robotic)</option></select></label>
+<label><span id="vl2"></span><select id="v_voice">${VOICES.map(v=>`<option value="${v[0]}">${v[0]} · ${v[1]}</option>`).join('')}</select></label>
+<label><span id="vl3"></span><select id="v_model"><option value="gemini-3.8-flash-tts">Best (3.8 Flash TTS)</option><option value="gemini-3.8-flash-lite-tts">Fast (3.8 Flash-Lite TTS)</option></select></label>
+<div class="row"><button type="button" id="v_test"></button><button type="button" id="v_all"></button></div><p class="hint" id="v_st"></p>`;set.insertBefore(box,saveRow);
+ const lab=()=>{$('#vh').textContent=T_('الصوت','Voice');$('#vp').textContent=T_('الصوت الطبيعي بيبعت النص للمزوّد الأساسي Gemini بس، ومحتاج مفتاح Gemini.','Natural voice sends the reply text only to your primary Gemini provider and needs a Gemini key.');$('#vl1').textContent=T_('المحرك','Engine')+' ';$('#vl2').textContent=T_('الصوت','Voice')+' ';$('#vl3').textContent=T_('الجودة','Quality')+' ';$('#v_test').textContent=T_('جرّب الصوت','Test voice');$('#v_all').textContent=T_('جرّب كل الأصوات','Try all voices')};lab();
+ $('#v_eng').value=V.engine;$('#v_voice').value=V.voice;$('#v_model').value=V.model;
+ const upd=()=>{V.engine=$('#v_eng').value;V.voice=$('#v_voice').value;V.model=$('#v_model').value;saveV()};['v_eng','v_voice','v_model'].forEach(i=>$('#'+i).addEventListener('change',upd));
+ const sample=T_('إزيك يا صاحبي؟ أنا جارفيس. عامل إيه النهارده، وإيه الأخبار؟','Hey, it is Jarvis. How is it going today?');
+ $('#v_test').onclick=async()=>{upd();const k=gemKey();if(V.engine=='gemini'&&!k){$('#v_st').textContent=T_('محتاج مفتاح Gemini كمزوّد أساسي.','Needs a Gemini key as the primary provider.');return}$('#v_st').textContent='…';await say(sample);const l=window.__ttsLast;$('#v_st').textContent=V.engine!='gemini'?'Browser voice':l.ok?'✓ '+l.eng:'✗ '+(l.err||'failed')};
+ $('#v_all').onclick=async()=>{upd();const k=gemKey();if(!k){$('#v_st').textContent=T_('محتاج مفتاح Gemini كمزوّد أساسي.','Needs a Gemini key as the primary provider.');return}const keep=V.voice;for(const v of VOICES.slice(0,10)){$('#v_st').textContent='▶ '+v[0]+' ('+v[1]+')';try{stopAll();const b=await geminiTTS(sample,k,{voice:v[0]});await playBuf(b,++playTok)}catch(e){$('#v_st').textContent='✗ '+e.message;break}}$('#v_st').textContent=T_('اختار اللي عجبك من القايمة.','Pick the one you like from the list.')};
+ document.querySelector('#langbtn')&&document.querySelector('#langbtn').addEventListener('click',()=>setTimeout(lab,60))}
+/* Talk mode (Gemini Live) */
+const LIVE_URL='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+let S=null;
+const st=document.createElement('style');st.textContent=`#talk{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 38%,#08233a 0,#02070d 62%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;animation:tin .3s}#talk[hidden]{display:none}
+#torb{width:min(52vw,220px);height:min(52vw,220px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#bff0ff,#2a8fd8 55%,#0a2f55);box-shadow:0 0 60px rgba(60,170,255,.55);transition:transform .08s linear,box-shadow .2s}
+#talk.sp #torb{box-shadow:0 0 90px rgba(120,220,255,.9)}#talk.mt #torb{filter:grayscale(.9);opacity:.6}
+#tstat{font-size:15px;letter-spacing:.08em;color:#9fd8f5}#tcap{max-width:560px;min-height:48px;text-align:center;line-height:1.6;color:#e6f6ff;font-size:17px;direction:auto}#tcap small{display:block;opacity:.55;font-size:13px;margin-bottom:4px}
+#tbtn{display:flex;gap:12px}#tbtn button{padding:12px 22px;border-radius:999px;font-size:15px}#tend{background:#a22;color:#fff;border-color:#e66}
+#talkb{padding:9px 11px}body.speaking #mic{box-shadow:0 0 14px rgba(95,212,255,.6)}`;document.head.append(st);
+const ov=document.createElement('div');ov.id='talk';ov.hidden=true;ov.innerHTML='<div id="torb"></div><div id="tstat"></div><div id="tcap"></div><div id="tbtn"><button id="tmute"></button><button id="tend"></button></div>';document.body.append(ov);
+const form=$('#f'),mic=$('#mic');if(form&&mic){const tb=document.createElement('button');tb.type='button';tb.id='talkb';tb.textContent='🎧';tb.title='Talk';form.insertBefore(tb,mic);tb.onclick=openTalk}
+const tstat=t=>$('#tstat').textContent=t,tcap=(a,b)=>$('#tcap').innerHTML=(a?'<small>'+esc2(a)+'</small>':'')+esc2(b||'');
+const esc2=s=>(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
+function liveInstr(){const base=(window.PERSONA_AR||'')+'\nYou are now speaking out loud in a live voice conversation. Speak like a relaxed friend: short turns, natural spoken Egyptian Arabic, informal fillers are fine, no lists, no markdown, no reading out symbols. Keep answers to one or two sentences unless he asks for more. If he interrupts, stop and listen.';const facts=(typeof mem!='undefined'&&mem.length)?'\nKnown facts about Hamza:\n'+mem.map(m=>'- '+m).join('\n'):'';const recent=(typeof hist!='undefined'?hist.slice(-6).map(m=>(m.role=='user'?'Hamza: ':'Jarvis: ')+String(m.content).slice(0,300)).join('\n'):'');return base+facts+(recent?'\nRecent chat (context only):\n'+recent:'')}
+function down(f,from,to){if(from==to)return f;const r=from/to,n=Math.floor(f.length/r),o=new Int16Array(n);for(let i=0;i<n;i++){let s=0,c=0;for(let j=Math.floor(i*r);j<Math.floor((i+1)*r)&&j<f.length;j++){s+=f[j];c++}const v=Math.max(-1,Math.min(1,c?s/c:0));o[i]=v<0?v*32768:v*32767}return o}
+const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)};
+async function openTalk(){stopAll();const key=gemKey();
+ if(!key){const w=add('a','');w.dataset.g='1';w.textContent=T_('وضع الكلام محتاج مفتاح Gemini كمزوّد أساسي. افتح الإعدادات وحط المفتاح.','Talk mode needs a Gemini key as the primary provider. Open Settings and add it.');return}
+ if(!navigator.mediaDevices||!window.WebSocket){toast(T_('المتصفح ده مش بيدعم وضع الكلام.','This browser does not support talk mode.'));return}
+ ov.hidden=false;ov.className='';$('#tmute').textContent=T_('كتم','Mute');$('#tend').textContent=T_('إنهاء','End');tstat(T_('بتوصّل…','Connecting…'));tcap('','');
+ const s=S={ws:null,stream:null,ac:null,out:null,srcs:new Set(),next:0,muted:false,ended:false,uText:'',aText:'',ready:false,sent:0,got:0,level:0};
+ try{s.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch{closeTalk();toast(T_('مفيش إذن للمايك.','Microphone permission is off.'));return}
+ if(window.island)island('think',T_('وضع الكلام','Talk mode'));
+ const ws=s.ws=new WebSocket(LIVE_URL+encodeURIComponent(key));
+ ws.onopen=()=>ws.send(JSON.stringify({setup:{model:'models/gemini-3.8-live',generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:V.voice}}}},systemInstruction:{parts:[{text:liveInstr()}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+ ws.onmessage=async e=>{let t=e.data;if(t instanceof Blob)t=await t.text();let m;try{m=JSON.parse(t)}catch{return}onMsg(s,m)};
+ ws.onerror=()=>{if(!s.ended)fail(s,T_('فشل الاتصال بـ Gemini Live.','Could not reach Gemini Live.'))};
+ ws.onclose=ev=>{if(!s.ended){fail(s,s.ready?T_('الجلسة اتقفلت.','Session closed.'):T_('الاتصال اترفض: ','Connection refused: ')+(ev.reason||ev.code))}};
+ s.out=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});s.out.resume();
+ s.ac=new (window.AudioContext||window.webkitAudioContext)();s.ac.resume();const src=s.ac.createMediaStreamSource(s.stream);
+ const feed=f=>{if(!s.ready||s.muted||ws.readyState!=1)return;let sum=0;for(let i=0;i<f.length;i++)sum+=f[i]*f[i];s.level=Math.sqrt(sum/f.length);const pcm=down(f,s.ac.sampleRate,16000);s.buf=(s.buf||[]);s.buf.push(pcm);s.bl=(s.bl||0)+pcm.length;if(s.bl>=1600){const all=new Int16Array(s.bl);let o=0;s.buf.forEach(b=>{all.set(b,o);o+=b.length});s.buf=[];s.bl=0;ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(new Uint8Array(all.buffer)),mimeType:'audio/pcm;rate=16000'}}}));s.sent++}};
+ try{const code='class P extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("jp",P)';await s.ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));const n=new AudioWorkletNode(s.ac,'jp');n.port.onmessage=e=>feed(e.data);src.connect(n);s.node=n}
+ catch{const sp=s.ac.createScriptProcessor(4096,1,1);sp.onaudioprocess=e=>feed(new Float32Array(e.inputBuffer.getChannelData(0)));src.connect(sp);sp.connect(s.ac.destination);s.node=sp}
+ s.vis=setInterval(()=>{const l=Math.min(1,Math.max(s.level,s.outLevel||0)*6);$('#torb').style.transform='scale('+(1+l*.25)+')';s.outLevel=(s.outLevel||0)*.8},60)}
+function onMsg(s,m){if(m.setupComplete){s.ready=true;tstat(T_('سامعك… اتكلم','Listening… go ahead'));return}
+ if(m.goAway){tstat(T_('الجلسة هتخلص دلوقتي.','Session is about to end.'));return}
+ const c=m.serverContent;if(!c)return;
+ if(c.interrupted){flush(s);ov.classList.remove('sp');tstat(T_('سامعك…','Listening…'))}
+ if(c.inputTranscription&&c.inputTranscription.text){s.uText+=c.inputTranscription.text;tcap(T_('إنت','You'),s.uText)}
+ if(c.outputTranscription&&c.outputTranscription.text){s.aText+=c.outputTranscription.text;tcap('Jarvis',s.aText)}
+ if(c.modelTurn&&c.modelTurn.parts)c.modelTurn.parts.forEach(p=>{if(p.inlineData&&p.inlineData.data){s.got++;enq(s,p.inlineData.data);ov.classList.add('sp');tstat(T_('بيرد…','Speaking…'))}});
+ if(c.turnComplete){const u=s.uText.trim(),a=s.aText.trim();s.uText='';s.aText='';if(u){add('user',u);hist.push({role:'user',content:u})}if(a){add('a',a).dataset.g='1';hist.push({role:'assistant',content:a})}if(u||a)save();const wait=Math.max(0,(s.next-s.out.currentTime)*1000);setTimeout(()=>{if(!s.ended){ov.classList.remove('sp');tstat(T_('سامعك…','Listening…'))}},wait)}}
+function enq(s,b){const u=b64u8(b),n=Math.floor(u.length/2),buf=s.out.createBuffer(1,n,24000),ch=buf.getChannelData(0),dv=new DataView(u.buffer);let sum=0;for(let i=0;i<n;i++){const v=dv.getInt16(i*2,true)/32768;ch[i]=v;sum+=v*v}s.outLevel=Math.sqrt(sum/n);const src=s.out.createBufferSource();src.buffer=buf;src.connect(s.out.destination);const t=Math.max(s.out.currentTime+.04,s.next);src.start(t);s.next=t+buf.duration;s.srcs.add(src);src.onended=()=>s.srcs.delete(src)}
+function flush(s){s.srcs.forEach(x=>{try{x.stop()}catch{}});s.srcs.clear();s.next=0}
+function fail(s,msg){tstat(msg);if(window.island)island('err',msg);s.ended=true;cleanTalk(s);setTimeout(()=>{if(S===s)closeTalk()},2500)}
+function cleanTalk(s){clearInterval(s.vis);try{s.ws&&s.ws.readyState<2&&s.ws.close()}catch{}try{s.stream&&s.stream.getTracks().forEach(t=>t.stop())}catch{}try{s.node&&s.node.disconnect()}catch{}try{s.ac&&s.ac.close()}catch{}try{flush(s);s.out&&s.out.close()}catch{}}
+function closeTalk(){const s=S;S=null;if(s){s.ended=true;cleanTalk(s)}ov.hidden=true;ov.className='';if(window.island)island('idle',T('idle'))}
+$('#tend').onclick=closeTalk;
+$('#tmute').onclick=()=>{if(!S)return;S.muted=!S.muted;ov.classList.toggle('mt',S.muted);$('#tmute').textContent=S.muted?T_('إلغاء الكتم','Unmute'):T_('كتم','Mute');if(S.muted&&S.ws.readyState==1)S.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}));tstat(S.muted?T_('مكتوم','Muted'):T_('سامعك…','Listening…'))};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)closeTalk()});
+window.__talk={open:openTalk,close:closeTalk,state:()=>S&&{ready:S.ready,sent:S.sent,got:S.got,muted:S.muted,ended:S.ended}};
+})();
