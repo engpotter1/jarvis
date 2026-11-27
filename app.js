@@ -36,7 +36,7 @@ async function callOne(p,messages,ms=30000){
 async function ask(messages,ms){
  const kf=p=>p.keyFrom?(cfg.chain.find(c=>c.id===p.keyFrom)||{}).key||'':p.key;
  const usable=cfg.chain.filter(p=>p.on&&p.url&&p.model&&(kf(p)||p.nokey)).map(p=>({...p,key:kf(p)}));
- if(!usable.length)throw Error('Pick a provider and add its API key in Settings.');
+ if(!usable.length){const er=Error('nokey');er.code='nokey';throw er}
  const prim=usable.find(p=>p.id===cfg.primary)||usable[0];
  const same=p=>p.id===prim.id||p.keyFrom===prim.id||prim.keyFrom===p.id;
  const list=[prim,...usable.filter(p=>p!==prim&&(cfg.failover||same(p)))];
@@ -51,10 +51,18 @@ function post(txt){
  const m=txt.match(/```html\n([\s\S]*?)```/);if(m){lastSite=m[1];save();$('#pv').srcdoc=lastSite}
  txt=txt.replace(/\n?REMEMBER:\s*(.+)$/gm,(_,f)=>{if(!mem.includes(f.trim()))mem.push(f.trim());renderMem();return ''});return txt.trim()}
 function speak(t){if(cfg.tts!='1'||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g,' code '));u.lang=/[\u0600-\u06ff]/.test(t)?'ar-EG':'en-GB';speechSynthesis.speak(u)}
+function noKeyCard(w,text){
+ const ar=LANGnow()=='ar'||/[\u0600-\u06ff]/.test(text||'');const first=!LS.j_nk;LS.j_nk='1';
+ const t=ar?{a:first?'محتاج مفتاح مجاني مرة واحدة بس عشان أرد عليك. بياخد دقيقة: افتح الإعدادات، وخد مفتاح Gemini المجاني، والصقه، وخلاص.':'لسه محتاج مفتاح عشان أرد.',b:'افتح الإعدادات',c:'هات مفتاح Gemini مجاني'}:{a:first?'I need a free API key once so I can reply. It takes about a minute: open Settings, get a free Gemini key, paste it, done.':'I still need a key to reply.',b:'Open Settings',c:'Get a free Gemini key'};
+ w.dataset.g='1';w.textContent=t.a;const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
+ const b=document.createElement('button');b.textContent=t.b;b.onclick=()=>document.querySelector('[data-tab="set"]').click();
+ const l=document.createElement('a');l.textContent=t.c;l.href='https://aistudio.google.com/apikey';l.target='_blank';l.rel='noopener';l.style.cssText='align-self:center;font-size:12px;color:#7fd4ff';
+ r.append(b,l);w.append(r)}
+function LANGnow(){return localStorage.j_lang||'en'}
 async function send(text){
  add('user',text);hist.push({role:'user',content:text});const w=add('a','…');$('#reactor').classList.add('busy');
  try{const out=post(await ask([{role:'system',content:sys()},...hist.slice(-30)]));hist.push({role:'assistant',content:out});w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
- catch(e){w.textContent='⚠ '+e.message;hist.pop()}
+ catch(e){hist.pop();if(e.code==='nokey')noKeyCard(w,text);else w.textContent='⚠ '+e.message}
  $('#reactor').classList.remove('busy');save()}
 $('#f').onsubmit=e=>{e.preventDefault();const t=$('#in').value.trim();if(!t)return;$('#in').value='';send(t)};
 $('#in').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};
@@ -69,7 +77,7 @@ $('#ma').onclick=()=>{const v=$('#mi').value.trim();if(v){mem.push(v);$('#mi').v
 $('#mc').onclick=()=>{if(confirm('Clear all memory?')){mem=[];renderMem()}};
 $('#mx').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mem.join('\n')]));a.download='jarvis-memory.txt';a.click()};
 $('#s_tts').value=cfg.tts||'0';$('#s_fo').checked=!!cfg.failover;$('#s_rm').checked=!!cfg.remember;
-function firstUsable(){const p=cfg.chain.find(p=>p.on&&p.url&&p.model&&(p.key||p.nokey||p.keyFrom));return p?p.id:''}
+function firstUsable(){const p=cfg.chain.find(p=>p.on&&p.url&&p.model&&(p.key||p.nokey||(p.keyFrom&&(cfg.chain.find(c=>c.id===p.keyFrom)||{}).key)));return p?p.id:''}
 function renderChain(){const el=$('#chain');el.innerHTML='';cfg.chain.forEach((p,i)=>{const d=document.createElement('div');d.className='prov';
  d.innerHTML=`<div class="ph"><b>${i+1}. ${esc(p.name)}</b><span><button data-a="up">↑</button><button data-a="dn">↓</button></span></div>
  <label class="chk"><input type="radio" name="prim" ${(cfg.primary||firstUsable())===p.id?'checked':''} data-a="prim"> Primary (used for all chats)</label>
@@ -85,4 +93,4 @@ $('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;cfg.failover=$('
 $('#s_clear').onclick=()=>{hist=[];$('#log').innerHTML='';save();greet()};
 function greet(){add('a',window.T?T('greet'):'At your service, Hamza. How can I help?').dataset.g=1}
 hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();renderChain();if(lastSite)$('#pv').srcdoc=lastSite;
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||!navigator.serviceWorker.controller)return;rl=1;if(!sessionStorage.j_rl){sessionStorage.j_rl='1';location.reload()}})}
