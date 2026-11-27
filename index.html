@@ -12,8 +12,11 @@
 <div class="row"><button id="bdl">Download .html</button><button id="bsv">Save to memory</button></div><iframe id="pv" sandbox="allow-scripts"></iframe></section>
 <section id="mem" class="tab"><p class="hint">Things Jarvis remembers about you. Stored only on this device. Tell him "remember that …" in chat, or add here.</p>
 <div class="row"><input id="mi" placeholder="Add a fact"><button id="ma">Add</button></div><ul id="ml"></ul><div class="row"><button id="mx">Export</button><button id="mc">Clear all</button></div></section>
-<section id="set" class="tab"><label>API base URL<input id="s_url" placeholder="https://api.openai.com/v1"></label>
-<label>Model<input id="s_model" placeholder="gpt-4o-mini"></label>
+<section id="set" class="tab"><label>Provider<select id="s_prov"><option value="gemini">Google Gemini (free tier)</option><option value="openai">OpenAI</option><option value="custom">Custom OpenAI-compatible</option></select></label>
+<label>API base URL<input id="s_url"></label>
+<label>Model<input id="s_model" list="models"><datalist id="models"></datalist></label>
+<div class="row"><button id="s_list" type="button">Load models from provider</button></div>
+<p class="hint">Gemini: get a free key at aistudio.google.com/apikey (no card). Free tier has daily limits.</p>
 <label>API key (stays on this device only)<input id="s_key" type="password"></label>
 <label>Speak replies<select id="s_tts"><option value="0">Off</option><option value="1">On</option></select></label>
 <div class="row"><button id="s_save">Save</button><button id="s_clear">Clear chat</button></div><p class="hint" id="s_msg"></p></section>
