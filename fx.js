@@ -26,14 +26,33 @@ function decorate(){log.querySelectorAll('.m.a:not([data-g])').forEach(m=>{if(m.
 new MutationObserver(()=>{decorate();document.body.classList.toggle('chatting',log.querySelectorAll('.m').length>1)}).observe(log,{childList:true,subtree:true,characterData:true});
 /* background stars + horizon glow */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const bg=document.querySelector('#bg'),bx=bg.getContext('2d');let W,H,stars=[];
-function rs(){W=bg.width=innerWidth;H=bg.height=innerHeight;const n=Math.min(260,Math.floor(W*H/6000));stars=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,z:Math.random()*1+.2,p:Math.random()*6.28}))}
+const bg=document.querySelector('#bg'),bx=bg.getContext('2d');let W,H,stars=[],neb=null,shoot=null,px=0,py=0,tx=0,ty=0,boost=0;
+const DPR=Math.min(devicePixelRatio||1,1.5),LOW=(navigator.hardwareConcurrency||4)<=4;
+function mkNeb(){neb=document.createElement('canvas');neb.width=Math.ceil(W*1.3);neb.height=Math.ceil(H*1.3);const c=neb.getContext('2d');
+ [[.25,.3,.5,'60,140,255',.16],[.75,.65,.55,'120,80,255',.13],[.5,.9,.45,'0,200,220',.10],[.85,.15,.35,'90,160,255',.09]].forEach(([x,y,r,col,a])=>{const R=r*Math.max(neb.width,neb.height)*.6,g=c.createRadialGradient(x*neb.width,y*neb.height,0,x*neb.width,y*neb.height,R);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);c.fillStyle=g;c.fillRect(0,0,neb.width,neb.height)})}
+function rs(){W=innerWidth;H=innerHeight;bg.width=W*DPR;bg.height=H*DPR;const n=Math.min(LOW?110:200,Math.floor(W*H/(LOW?9000:6500)));stars=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,z:Math.random()*1+.25,p:Math.random()*6.28}));mkNeb()}
 addEventListener('resize',rs);rs();
-function drawBg(t){bx.clearRect(0,0,W,H);for(const s of stars){const a=.35+.65*Math.abs(Math.sin(t/1400*s.z+s.p));bx.fillStyle=`rgba(160,215,255,${a*.8})`;bx.fillRect(s.x,s.y,s.z*1.4,s.z*1.4);if(!RM){s.y+=s.z*.04;if(s.y>H)s.y=0}}if(!RM)requestAnimationFrame(drawBg)}
-requestAnimationFrame(drawBg);
+addEventListener('pointermove',e=>{tx=(e.clientX/W-.5)*2;ty=(e.clientY/H-.5)*2;boost=1},{passive:true});
+addEventListener('pointerdown',()=>{boost=1.6},{passive:true});
+if(window.DeviceOrientationEvent&&matchMedia('(pointer:coarse)').matches)addEventListener('deviceorientation',e=>{if(e.gamma==null)return;tx=Math.max(-1,Math.min(1,e.gamma/30));ty=Math.max(-1,Math.min(1,(e.beta-45)/30))},{passive:true});
+let last=0,run=true;const FRAME=1000/30;
+function drawBg(t){if(!run)return;requestAnimationFrame(drawBg);if(t-last<FRAME)return;const dt=Math.min(64,t-last)/16.7;last=t;
+ px+=(tx-px)*.05;py+=(ty-py)*.05;boost*=.96;
+ bx.setTransform(DPR,0,0,DPR,0,0);bx.clearRect(0,0,W,H);
+ const nx=-(neb.width-W)/2-px*28+Math.sin(t/9000)*18,ny=-(neb.height-H)/2-py*28+Math.cos(t/11000)*14;
+ bx.globalAlpha=.85+.15*Math.sin(t/4000);bx.drawImage(neb,nx,ny,neb.width,neb.height);bx.globalAlpha=1;
+ for(const s of stars){const a=.3+.7*Math.abs(Math.sin(t/1400*s.z+s.p));bx.fillStyle=`rgba(${170+s.z*40|0},${215+s.z*20|0},255,${a*.85})`;
+  const x=s.x-px*s.z*14,y=s.y-py*s.z*14,sz=s.z*(1.3+boost*.5);bx.fillRect(x,y,sz,sz);
+  s.y+=s.z*.05*dt*(1+boost*2);if(s.y>H+2){s.y=-2;s.x=Math.random()*W}}
+ if(!shoot&&Math.random()<.0025)shoot={x:Math.random()*W*.8,y:Math.random()*H*.35,l:0};
+ if(shoot){shoot.l+=dt*2.2;const k=shoot.l/50,a=Math.sin(Math.min(1,k)*Math.PI);const x=shoot.x+shoot.l*6,y=shoot.y+shoot.l*2.6;const g=bx.createLinearGradient(x,y,x-60,y-26);g.addColorStop(0,`rgba(200,235,255,${a})`);g.addColorStop(1,'rgba(200,235,255,0)');bx.strokeStyle=g;bx.lineWidth=1.5;bx.beginPath();bx.moveTo(x,y);bx.lineTo(x-60,y-26);bx.stroke();if(k>=1)shoot=null}
+}
+if(RM){drawBg(0);run=false}else{requestAnimationFrame(drawBg)}
+document.addEventListener('visibilitychange',()=>{if(RM)return;if(document.hidden)run=false;else if(!run){run=true;last=0;requestAnimationFrame(drawBg)}});
+window.__bgInfo=()=>({run,stars:stars.length,dpr:DPR,fps:30,rm:RM});
 /* orb: rotating particle sphere */
 const oc=document.querySelector('#orb'),ox=oc.getContext('2d');const pts=[];const N=420;for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),th=i*2.399963;pts.push([Math.cos(th)*r,y,Math.sin(th)*r])}
-function drawOrb(t){const w=oc.width,c=w/2,busy=isl.dataset.state=='think'||isl.dataset.state=='build';const sp=busy?.0016:.0006,pulse=1+(busy?.06:.025)*Math.sin(t/(busy?180:700));ox.clearRect(0,0,w,w);
+function drawOrb(t){if(document.hidden){setTimeout(()=>requestAnimationFrame(drawOrb),500);return}const w=oc.width,c=w/2,busy=isl.dataset.state=='think'||isl.dataset.state=='build';const sp=busy?.0016:.0006,pulse=1+(busy?.06:.025)*Math.sin(t/(busy?180:700));ox.clearRect(0,0,w,w);
  const g=ox.createRadialGradient(c,c,10,c,c,w*.48);g.addColorStop(0,'rgba(95,212,255,.22)');g.addColorStop(1,'rgba(95,212,255,0)');ox.fillStyle=g;ox.fillRect(0,0,w,w);
  const ay=t*sp,ax=.35,R=w*.3*pulse;for(const p of pts){let x=p[0]*Math.cos(ay)-p[2]*Math.sin(ay),z=p[0]*Math.sin(ay)+p[2]*Math.cos(ay),y=p[1]*Math.cos(ax)-z*Math.sin(ax);z=p[1]*Math.sin(ax)+z*Math.cos(ax);const k=(z+1)/2;ox.fillStyle=`rgba(${80+k*120|0},${200+k*40|0},255,${.25+k*.75})`;ox.beginPath();ox.arc(c+x*R,c+y*R,.8+k*1.8,0,6.28);ox.fill()}
  if(!RM||!window._o1){window._o1=1;requestAnimationFrame(drawOrb)}}
