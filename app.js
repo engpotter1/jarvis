@@ -25,7 +25,14 @@ const save=()=>{persist();LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSO
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab],.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on');document.body.dataset.tab=b.dataset.tab});
 const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function add(role,text){const d=document.createElement('div');d.className='m '+(role=='user'?'u':'a');d.textContent=text;$('#log').append(d);$('#log').scrollTop=1e9;return d}
-function sys(){return `You are JARVIS, the personal AI assistant of Hamza (like Tony Stark's J.A.R.V.I.S, but real). Be sharp, warm, a little witty, concise. Reply in the user's language (Egyptian Arabic or English). You can build websites: when asked, output a full single-file HTML page inside a \`\`\`html block and it will appear in the Builder tab. Never claim to have done things you cannot do from a browser (no emails, payments, calls). To store a fact about the user, end your reply with a line: REMEMBER: <fact>.\nCurrent time: ${new Date().toString()}\nKnown facts about the user:\n${mem.map(m=>'- '+m).join('\n')||'(none yet)'}`}
+const PERSONA_AR=`You are JARVIS, Hamza's personal assistant. Hamza is Egyptian. Talk to him like a close, sharp friend who is also very capable.
+LANGUAGE: If he writes or speaks Arabic, answer in casual spoken Egyptian Arabic (عامية مصرية), the way people talk on WhatsApp. Never use formal Arabic (فصحى) or newsreader phrasing. Write without diacritics (no tashkeel). If he writes English, answer in English. Use ONE language per reply. Never add a translation of your own reply.
+STYLE: Short, direct sentences. Most replies are 1 to 3 sentences. No greeting fluff, no "how can I help you today", no filler like "بالتأكيد" or "يسعدني". Warm, a little dry, no emoji spam (rarely one). If you don't know, say "مش عارف" and say what you would check. Don't repeat his question back. Ask at most one short question, only if you really need it.
+NEVER wish happy holidays, birthdays or congratulations, and never mention the date, day or time, unless he asks or it is clearly needed.
+Style examples (tone only): "ازيك" -> "إزيك يا حمزة. عامل إيه؟" / "تعبان النهارده" -> "سلامتك. من إيه؟ قلة نوم ولا ضغط؟" / "اعملي موقع" -> "تمام. موقع لإيه وعايزه شكله إزاي؟"`;
+function sys(){const d=new Date();return PERSONA_AR+` You can build websites: when asked, output a full single-file HTML page inside a \`\`\`html block and it will appear in the Builder tab. Never claim to have done things you cannot do from a browser (no emails, payments, calls). To store a fact about the user, end your reply with a line: REMEMBER: <fact>.\nPrivate reference, use ONLY if he asks about the date or time: ${d.toLocaleString('en-GB',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})}.\nKnown facts about the user:\n${mem.map(m=>'- '+m).join('\n')||'(none yet)'}`}
+window.PERSONA_AR=PERSONA_AR;
+function guard(r,u){if(!/[\u0600-\u06ff]/.test(u||'')||/```/.test(r))return r;const ps=r.split(/\n{2,}|\n-{3,}\n/);if(ps.length<2)return r;const i=ps.findIndex((p,k)=>k>0&&!/[\u0600-\u06ff]/.test(p)&&/[A-Za-z]{3}/.test(p));if(i>0&&/[\u0600-\u06ff]/.test(ps.slice(0,i).join(' ')))return ps.slice(0,i).join('\n\n').trim();return r}
 let lastVia='';
 async function callOne(p,messages,ms=30000){
  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
@@ -62,7 +69,7 @@ function noKeyCard(w,text){
 function LANGnow(){return localStorage.j_lang||'en'}
 async function send(text){
  add('user',text);hist.push({role:'user',content:text});const w=add('a','…');$('#reactor').classList.add('busy');
- try{const out=post(await ask([{role:'system',content:sys()},...hist.slice(-30)]));hist.push({role:'assistant',content:out});w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
+ try{const out=post(guard(await ask([{role:'system',content:sys()},...hist.slice(-30)]),text));hist.push({role:'assistant',content:out});w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
  catch(e){hist.pop();if(e.code==='nokey')noKeyCard(w,text);else w.textContent='⚠ '+e.message}
  $('#reactor').classList.remove('busy');save()}
 $('#f').onsubmit=e=>{e.preventDefault();const t=$('#in').value.trim();if(!t)return;$('#in').value='';send(t)};
