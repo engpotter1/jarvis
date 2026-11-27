@@ -22,7 +22,7 @@ function persist(){const keys={};cfg.chain.forEach(p=>{if(p.key)keys[p.id]=p.key
  LS.j_cfg=JSON.stringify(stripKeys(cfg));
  if(cfg.remember){LS.j_keys=JSON.stringify(keys);SS.removeItem('j_keys')}else{SS.j_keys=JSON.stringify(keys);LS.removeItem('j_keys')}}
 const save=()=>{persist();LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSON.stringify(mem);LS.j_site=JSON.stringify(lastSite)};
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on')});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab],.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on');document.body.dataset.tab=b.dataset.tab});
 const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function add(role,text){const d=document.createElement('div');d.className='m '+(role=='user'?'u':'a');d.textContent=text;$('#log').append(d);$('#log').scrollTop=1e9;return d}
 function sys(){return `You are JARVIS, the personal AI assistant of Hamza (like Tony Stark's J.A.R.V.I.S, but real). Be sharp, warm, a little witty, concise. Reply in the user's language (Egyptian Arabic or English). You can build websites: when asked, output a full single-file HTML page inside a \`\`\`html block and it will appear in the Builder tab. Never claim to have done things you cannot do from a browser (no emails, payments, calls). To store a fact about the user, end your reply with a line: REMEMBER: <fact>.\nCurrent time: ${new Date().toString()}\nKnown facts about the user:\n${mem.map(m=>'- '+m).join('\n')||'(none yet)'}`}
@@ -83,6 +83,6 @@ function renderChain(){const el=$('#chain');el.innerHTML='';cfg.chain.forEach((p
 function readChain(){document.querySelectorAll('#chain .prov').forEach((d,i)=>{d.querySelectorAll('[data-f]').forEach(f=>{cfg.chain[i][f.dataset.f]=f.type=='checkbox'?f.checked:f.value.trim()})})}
 $('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;cfg.failover=$('#s_fo').checked;cfg.remember=$('#s_rm').checked;save();$('#s_msg').textContent='Saved.'};
 $('#s_clear').onclick=()=>{hist=[];$('#log').innerHTML='';save();greet()};
-function greet(){add('a','At your service, Hamza. How can I help?')}
+function greet(){add('a',window.T?T('greet'):'At your service, Hamza. How can I help?').dataset.g=1}
 hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();renderChain();if(lastSite)$('#pv').srcdoc=lastSite;
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
