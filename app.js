@@ -94,4 +94,9 @@ $('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;cfg.failover=$('
 $('#s_clear').onclick=()=>{hist=[];$('#log').innerHTML='';save();greet()};
 function greet(){add('a',window.T?T('greet'):'At your service, Hamza. How can I help?').dataset.g=1}
 hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();renderChain();if(lastSite)$('#pv').srcdoc=lastSite;
+
+/* autosave settings: no need to press Save */
+{const st=$('#set');let tm;const auto=()=>{clearTimeout(tm);tm=setTimeout(()=>{readChain();cfg.tts=$('#s_tts').value;cfg.failover=$('#s_fo').checked;cfg.remember=$('#s_rm').checked;persist();$('#s_msg').textContent=(LANGnow()=='ar'?'اتحفظ تلقائي ✓':'Saved automatically ✓')},250)};
+ st.addEventListener('input',auto);st.addEventListener('change',auto);st.addEventListener('click',e=>{if(e.target.closest('[data-a]'))auto()});
+ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}
 if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(rl||!navigator.serviceWorker.controller)return;rl=1;if(!sessionStorage.j_rl){sessionStorage.j_rl='1';location.reload()}})}
