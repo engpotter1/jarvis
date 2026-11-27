@@ -11,5 +11,6 @@ addEventListener('appinstalled',()=>{b.hidden=true});
 if(ios){lab();b.textContent=T()?'⬇ ثبّت: شارك ثم Add to Home Screen':'⬇ Install: Share, then Add to Home Screen';b.hidden=false}
 setTimeout(()=>{b.style.opacity=.9},0);
 b.addEventListener('contextmenu',e=>e.preventDefault());
+new MutationObserver(()=>{if(!ios)lab()}).observe(document.documentElement,{attributes:true,attributeFilter:['dir']});
 b.ondblclick=()=>{localStorage.j_inst_no=1;b.hidden=true};
 })();
