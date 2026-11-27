@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),LS=localStorage;
 const J=(k,d)=>{try{return JSON.parse(LS.getItem(k))??d}catch{return d}};
 const P={gemini:['https://generativelanguage.googleapis.com/v1beta/openai','gemini-flash-latest'],openai:['https://api.openai.com/v1','gpt-4o-mini']};
-let cfg=J('j_cfg',{prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:'0'});if(!cfg.prov){if(!cfg.key)cfg={prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:cfg.tts||'0'};else cfg.prov=cfg.url.includes('openai.com')?'openai':'custom'}
+let cfg=J('j_cfg',{prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:'0'});if(!cfg.key)cfg={prov:'gemini',url:P.gemini[0],model:P.gemini[1],key:'',tts:cfg.tts||'0'};else if(!cfg.prov)cfg.prov=cfg.url.includes('openai.com')?'openai':'custom';
 let hist=J('j_hist',[]),mem=J('j_mem',[]),lastSite=J('j_site','');
 const save=()=>{LS.j_cfg=JSON.stringify(cfg);LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSON.stringify(mem);LS.j_site=JSON.stringify(lastSite)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on')});
