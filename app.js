@@ -53,11 +53,12 @@ function post(txt){
 function speak(t){if(cfg.tts!='1'||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g,' code '));u.lang=/[\u0600-\u06ff]/.test(t)?'ar-EG':'en-GB';speechSynthesis.speak(u)}
 function noKeyCard(w,text){
  const ar=LANGnow()=='ar'||/[\u0600-\u06ff]/.test(text||'');const first=!LS.j_nk;LS.j_nk='1';
- const t=ar?{a:first?'محتاج مفتاح مجاني مرة واحدة بس عشان أرد عليك. بياخد دقيقة: افتح الإعدادات، وخد مفتاح Gemini المجاني، والصقه، وخلاص.':'لسه محتاج مفتاح عشان أرد.',b:'افتح الإعدادات',c:'هات مفتاح Gemini مجاني'}:{a:first?'I need a free API key once so I can reply. It takes about a minute: open Settings, get a free Gemini key, paste it, done.':'I still need a key to reply.',b:'Open Settings',c:'Get a free Gemini key'};
+ const t=ar?{a:first?'محتاج مفتاح مجاني مرة واحدة بس عشان أرد عليك. بياخد دقيقة: افتح الإعدادات، وخد مفتاح Gemini المجاني، والصقه، وخلاص.':'لسه محتاج مفتاح عشان أرد.',b:'افتح الإعدادات',c:'هات مفتاح Gemini مجاني',q:'جرّب بدون مفتاح (أقل خصوصية)',n:'الوضع السريع بيبعت رسايلك لخدمة Pollinations المجانية من غير حساب. مش للأسرار.'}:{a:first?'I need a free API key once so I can reply. It takes about a minute: open Settings, get a free Gemini key, paste it, done.':'I still need a key to reply.',b:'Open Settings',c:'Get a free Gemini key',q:'Try without a key (less private)',n:'Quick mode sends your messages to the free Pollinations service, no account. Not for secrets.'};
  w.dataset.g='1';w.textContent=t.a;const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
  const b=document.createElement('button');b.textContent=t.b;b.onclick=()=>document.querySelector('[data-tab="set"]').click();
  const l=document.createElement('a');l.textContent=t.c;l.href='https://aistudio.google.com/apikey';l.target='_blank';l.rel='noopener';l.style.cssText='align-self:center;font-size:12px;color:#7fd4ff';
- r.append(b,l);w.append(r)}
+ const q=document.createElement('button');q.textContent=t.q;q.title=t.n;q.onclick=()=>{const pz=cfg.chain.find(c=>c.id==='pollinations');pz.on=true;cfg.primary='pollinations';save();q.disabled=true;send(text)};
+ r.append(b,q,l);{const n=document.createElement('div');n.style.cssText='font-size:11px;opacity:.65;margin-top:6px';n.textContent=t.n;w.append(n)}w.append(r)}
 function LANGnow(){return localStorage.j_lang||'en'}
 async function send(text){
  add('user',text);hist.push({role:'user',content:text});const w=add('a','…');$('#reactor').classList.add('busy');
