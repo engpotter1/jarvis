@@ -13,8 +13,15 @@ if(!cfg||!cfg.chain){const old=cfg||{};cfg={tts:old.tts||'0',chain:DEF.map(d=>({
  if(old.key&&old.url){const m=cfg.chain.find(c=>old.url.includes(c.id==='gemini'?'googleapis':c.id));const t=m||cfg.chain.find(c=>c.id==='custom');t.key=old.key;t.on=true;if(!m){t.url=old.url;t.model=old.model}}}
 // add any new default providers missing from a saved chain
 DEF.forEach(d=>{if(!cfg.chain.some(c=>c.id===d.id))cfg.chain.push({...d})});
+const SS=sessionStorage;
+if(!cfg.v){cfg.v=2;cfg.failover=false;cfg.remember=false;cfg.primary='';const pz=cfg.chain.find(c=>c.id==='pollinations');if(pz)pz.on=false}
+else{let ks={};try{ks=cfg.remember?JSON.parse(LS.j_keys||'{}'):JSON.parse(SS.j_keys||'{}')}catch{}cfg.chain.forEach(p=>{p.key=ks[p.id]||''})}
 let hist=J('j_hist',[]),mem=J('j_mem',[]),lastSite=J('j_site','');
-const save=()=>{LS.j_cfg=JSON.stringify(cfg);LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSON.stringify(mem);LS.j_site=JSON.stringify(lastSite)};
+function stripKeys(c){return {...c,chain:c.chain.map(p=>({...p,key:''}))}}
+function persist(){const keys={};cfg.chain.forEach(p=>{if(p.key)keys[p.id]=p.key});
+ LS.j_cfg=JSON.stringify(stripKeys(cfg));
+ if(cfg.remember){LS.j_keys=JSON.stringify(keys);SS.removeItem('j_keys')}else{SS.j_keys=JSON.stringify(keys);LS.removeItem('j_keys')}}
+const save=()=>{persist();LS.j_hist=JSON.stringify(hist.slice(-60));LS.j_mem=JSON.stringify(mem);LS.j_site=JSON.stringify(lastSite)};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.tab).classList.add('on')});
 const esc=t=>t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function add(role,text){const d=document.createElement('div');d.className='m '+(role=='user'?'u':'a');d.textContent=text;$('#log').append(d);$('#log').scrollTop=1e9;return d}
@@ -28,8 +35,11 @@ async function callOne(p,messages,ms=30000){
  finally{clearTimeout(t)}}
 async function ask(messages,ms){
  const kf=p=>p.keyFrom?(cfg.chain.find(c=>c.id===p.keyFrom)||{}).key||'':p.key;
- const list=cfg.chain.filter(p=>p.on&&p.url&&p.model&&(kf(p)||p.nokey)).map(p=>({...p,key:kf(p)}));
- if(!list.length)throw Error('Add at least one API key in Settings.');
+ const usable=cfg.chain.filter(p=>p.on&&p.url&&p.model&&(kf(p)||p.nokey)).map(p=>({...p,key:kf(p)}));
+ if(!usable.length)throw Error('Pick a provider and add its API key in Settings.');
+ const prim=usable.find(p=>p.id===cfg.primary)||usable[0];
+ const same=p=>p.id===prim.id||p.keyFrom===prim.id||prim.keyFrom===p.id;
+ const list=[prim,...usable.filter(p=>p!==prim&&(cfg.failover||same(p)))];
  const errs=[];
  for(const p of list){
   setStatus('trying '+p.name.split(' (')[0]+'…');
@@ -58,18 +68,20 @@ function renderMem(){$('#ml').innerHTML=mem.map((m,i)=>`<li><span>${esc(m)}</spa
 $('#ma').onclick=()=>{const v=$('#mi').value.trim();if(v){mem.push(v);$('#mi').value='';renderMem()}};
 $('#mc').onclick=()=>{if(confirm('Clear all memory?')){mem=[];renderMem()}};
 $('#mx').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mem.join('\n')]));a.download='jarvis-memory.txt';a.click()};
-$('#s_tts').value=cfg.tts||'0';
+$('#s_tts').value=cfg.tts||'0';$('#s_fo').checked=!!cfg.failover;$('#s_rm').checked=!!cfg.remember;
+function firstUsable(){const p=cfg.chain.find(p=>p.on&&p.url&&p.model&&(p.key||p.nokey||p.keyFrom));return p?p.id:''}
 function renderChain(){const el=$('#chain');el.innerHTML='';cfg.chain.forEach((p,i)=>{const d=document.createElement('div');d.className='prov';
  d.innerHTML=`<div class="ph"><b>${i+1}. ${esc(p.name)}</b><span><button data-a="up">↑</button><button data-a="dn">↓</button></span></div>
+ <label class="chk"><input type="radio" name="prim" ${(cfg.primary||firstUsable())===p.id?'checked':''} data-a="prim"> Primary (used for all chats)</label>
  <label class="chk"><input type="checkbox" ${p.on?'checked':''} data-f="on"> enabled</label>
  ${p.id==='custom'?`<input data-f="url" placeholder="Base URL" value="${esc(p.url)}">`:''}
  <input data-f="model" placeholder="Model" value="${esc(p.model)}">
  ${(p.nokey||p.keyFrom)?'':`<input data-f="key" type="password" placeholder="API key${p.link?' ('+p.link+')':''}" value="${esc(p.key)}">`}
  <div class="row"><button data-a="test">Test</button><span class="hint" data-r></span></div>`;
- d.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;if(a=='up'&&i>0)[cfg.chain[i-1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i-1]];if(a=='dn'&&i<cfg.chain.length-1)[cfg.chain[i+1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i+1]];if(a=='test'){readChain();const r=d.querySelector('[data-r]');r.textContent='testing…';try{const q={...cfg.chain[i]};if(q.keyFrom)q.key=(cfg.chain.find(c=>c.id===q.keyFrom)||{}).key||'';await callOne(q,[{role:'user',content:'Reply with: ok'}]);r.textContent='✓ works'}catch(x){r.textContent='✗ '+x.message}return}readChain();renderChain()};
+ d.onclick=async e=>{const a=e.target.dataset.a;if(!a)return;if(a=='up'&&i>0)[cfg.chain[i-1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i-1]];if(a=='dn'&&i<cfg.chain.length-1)[cfg.chain[i+1],cfg.chain[i]]=[cfg.chain[i],cfg.chain[i+1]];if(a=='prim'){readChain();cfg.primary=cfg.chain[i].id;return}if(a=='test'){readChain();const r=d.querySelector('[data-r]');r.textContent='testing…';try{const q={...cfg.chain[i]};if(q.keyFrom)q.key=(cfg.chain.find(c=>c.id===q.keyFrom)||{}).key||'';await callOne(q,[{role:'user',content:'Reply with: ok'}]);r.textContent='✓ works'}catch(x){r.textContent='✗ '+x.message}return}readChain();renderChain()};
  el.append(d)})}
 function readChain(){document.querySelectorAll('#chain .prov').forEach((d,i)=>{d.querySelectorAll('[data-f]').forEach(f=>{cfg.chain[i][f.dataset.f]=f.type=='checkbox'?f.checked:f.value.trim()})})}
-$('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;save();$('#s_msg').textContent='Saved.'};
+$('#s_save').onclick=()=>{readChain();cfg.tts=$('#s_tts').value;cfg.failover=$('#s_fo').checked;cfg.remember=$('#s_rm').checked;save();$('#s_msg').textContent='Saved.'};
 $('#s_clear').onclick=()=>{hist=[];$('#log').innerHTML='';save();greet()};
 function greet(){add('a','At your service, Hamza. How can I help?')}
 hist.forEach(m=>add(m.role,m.content));if(!hist.length)greet();renderMem();renderChain();if(lastSite)$('#pv').srcdoc=lastSite;
