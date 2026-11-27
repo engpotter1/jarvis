@@ -29,9 +29,9 @@ async function start(){
  r.tm=setInterval(()=>{$('#rt').textContent=fmt((Date.now()-r.t0)/1000)},250);
  if(window.island)island('think',S('stt').replace('…','')+' 🎙');
  if(r.gem){
-  try{r.stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch{cleanup();say(S('nomic'));return}
+  try{r.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch{cleanup();say(S('nomic'));return}
   if(rec!==r){r.stream.getTracks().forEach(t=>t.stop());return}
-  r.chunks=[];r.mr=new MediaRecorder(r.stream);r.mr.ondataavailable=e=>e.data.size&&r.chunks.push(e.data);
+  r.chunks=[];const mt=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m));r.mr=mt?new MediaRecorder(r.stream,{mimeType:mt}):new MediaRecorder(r.stream);r.mr.ondataavailable=e=>e.data.size&&r.chunks.push(e.data);
   r.mr.onstop=()=>{if(r.cancel||!r.done)return;finishGemini(r)};r.mr.start(250)
  }else{
   if(!SR_){cleanup();say(S('nosr'));return}
@@ -44,7 +44,7 @@ async function start(){
 }
 const SR_=window.SpeechRecognition||window.webkitSpeechRecognition;
 function stop(send){const r=rec;if(!r)return;if(!send){r.cancel=true;cleanup();if(window.island)island('idle',T('idle'));return}
- if(Date.now()-r.t0<500){r.cancel=true;cleanup();say(S('hold'));if(window.island)island('idle',T('idle'));return}
+ if(Date.now()-r.t0<500&&!r.locked){lock();return}
  r.done=true;clearInterval(r.tm);
  if(r.gem){if(r.mr&&r.mr.state!='inactive')r.mr.stop();else{cleanup();}}else{try{r.sr.stop()}catch{cleanup()}setTimeout(()=>{if(rec===r&&!r.cancel){const t=r.text;cleanup();deliver(t)}},5000)}
  bar.hidden=true;mic.classList.remove('hot')}
@@ -70,18 +70,20 @@ let sx=0,sy=0,down=false;
 mic.addEventListener('pointerdown',e=>{e.preventDefault();down=true;sx=e.clientX;sy=e.clientY;try{mic.setPointerCapture(e.pointerId)}catch{}start()});
 mic.addEventListener('pointermove',e=>{if(!down||!rec||rec.locked)return;const dx=e.clientX-sx,dy=e.clientY-sy;const rtl=document.documentElement.dir=='rtl';const back=rtl?dx:-dx;
  bar.classList.toggle('cn',back>50);if(back>90){down=false;stop(false);return}
- if(dy<-70){rec.locked=true;down=false;bar.classList.add('lk');$('#rh').textContent='';const d=$('#rdel'),s=$('#rsend');d.hidden=s.hidden=false;d.textContent='🗑 '+S('del');s.textContent='➤ '+S('send');d.onclick=()=>stop(false);s.onclick=()=>stop(true)}});
+ if(dy<-70){down=false;lock()}});
+function lock(){if(!rec)return;rec.locked=true;bar.hidden=false;bar.classList.add('lk');$('#rh').textContent='';const d=$('#rdel'),s=$('#rsend');d.hidden=s.hidden=false;d.textContent='🗑 '+S('del');s.textContent='➤ '+S('send');d.onclick=()=>stop(false);s.onclick=()=>stop(true)}
 const up=e=>{if(!down)return;down=false;if(rec&&!rec.locked)stop(true)};
-mic.addEventListener('pointerup',up);mic.addEventListener('pointercancel',()=>{if(down){down=false;if(rec&&!rec.locked)stop(false)}});
+mic.addEventListener('pointerup',up);mic.addEventListener('pointercancel',()=>{if(down){down=false;if(rec&&!rec.locked)lock()}});
 mic.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)stop(false)});
 /* voice replies */
 let voices=[];const lv=()=>{voices=speechSynthesis.getVoices()};if(window.speechSynthesis){lv();speechSynthesis.onvoiceschanged=lv}
 function doSpeak(t){if(!window.speechSynthesis)return;speechSynthesis.cancel();const clean=t.replace(/```[\s\S]*?```/g,' code ').replace(/\n?via .*$/,'');const u=new SpeechSynthesisUtterance(clean);const ar=/[\u0600-\u06ff]/.test(clean);u.lang=ar?'ar-EG':'en-GB';
  const v=ar?(voices.find(v=>v.lang=='ar-EG')||voices.find(v=>/^ar/i.test(v.lang))):voices.find(v=>v.lang=='en-GB'||/^en/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}
-window.speak=function(t){const on=cfg.tts=='1'||window.__v;window.__v=0;if(!on)return;doSpeak(t)};
+window.__browserSpeak=doSpeak;const sayIt=t=>window.__tts?window.__tts.say(t):doSpeak(t);
+window.speak=function(t){const on=cfg.tts=='1'||window.__v;window.__v=0;if(!on)return;sayIt(t)};
 const log=$('#log');
-function deco(){log.querySelectorAll('.m.a:not([data-sp])').forEach(m=>{if(m.dataset.nk)return;if(m.textContent.trim()==='…')return;m.dataset.sp='1';const b=document.createElement('button');b.className='sp-btn';b.textContent='🔊 '+(AR()?'اسمع':'Listen');b.onclick=()=>{const src=(m.firstChild.textContent||'').trim();if(window.speechSynthesis&&speechSynthesis.speaking){speechSynthesis.cancel();return}doSpeak(src)};m.append(b)})}
+function deco(){log.querySelectorAll('.m.a:not([data-sp])').forEach(m=>{if(m.dataset.nk)return;if(m.textContent.trim()==='…')return;m.dataset.sp='1';const b=document.createElement('button');b.className='sp-btn';b.textContent='🔊 '+(AR()?'اسمع':'Listen');b.onclick=()=>{const src=(m.firstChild.textContent||'').trim();if(document.body.classList.contains('speaking')||(window.speechSynthesis&&speechSynthesis.speaking)){window.__tts?__tts.stop():speechSynthesis.cancel();return}sayIt(src)};m.append(b)})}
 new MutationObserver(deco).observe(log,{childList:true,subtree:true,characterData:true});deco();
 window.__voice={start,stop,toWav,gemText};
 })();
