@@ -66,6 +66,6 @@ body{-webkit-user-select:none;user-select:none}
 button,#mic{touch-action:manipulation}
 #mic{touch-action:none;-webkit-user-select:none;user-select:none}
 .m{animation:mIn .28s cubic-bezier(.2,.9,.2,1)}@keyframes mIn{from{opacity:0;transform:translateY(8px) scale(.98)}}
-#instbtn{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));padding:12px 20px;border-radius:999px;border:1px solid rgba(95,212,255,.5);background:rgba(2,16,32,.95);color:#bfeaff;font:600 14px system-ui;box-shadow:0 8px 30px rgba(0,120,255,.4);animation:mIn .4s}
+#instbtn{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom));padding:12px 20px;border-radius:999px;border:1px solid rgba(95,212,255,.5);background:rgba(2,16,32,.95);color:#bfeaff;font:600 14px system-ui;box-shadow:0 8px 30px rgba(0,120,255,.4);animation:mIn .4s}
 #instbtn[hidden]{display:none}
 @media (display-mode:standalone){#instbtn{display:none!important}}
