@@ -69,8 +69,8 @@ function noKeyCard(w,text){
  r.append(b,q,l);{const n=document.createElement('div');n.style.cssText='font-size:11px;opacity:.65;margin-top:6px';n.textContent=t.n;w.append(n)}w.append(r)}
 function LANGnow(){return localStorage.j_lang||'en'}
 async function send(text){
- add('user',text);hist.push({role:'user',content:text});const w=add('a','…');$('#reactor').classList.add('busy');
- try{const out=post(guard(await ask([{role:'system',content:sys()},...hist.slice(-30)]),text));hist.push({role:'assistant',content:out});w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
+ add('user',text);hist.push({role:'user',content:text});if(window.__intent&&window.__intent(text)){save();return}const w=add('a','…');$('#reactor').classList.add('busy');
+ try{const out=post(guard(await ask([{role:'system',content:sys()},...hist.slice(-30)]),text));hist.push({role:'assistant',content:out});if(window.__pttSpeak&&window.__pttDone)setTimeout(()=>window.__pttDone(out),0);w.textContent=out;if(lastVia){const s=document.createElement('small');s.textContent='via '+lastVia;s.style.cssText='display:block;opacity:.5;font-size:11px;margin-top:4px';w.append(s)}speak(out)}
  catch(e){hist.pop();if(e.code==='nokey')noKeyCard(w,text);else w.textContent='⚠ '+e.message}
  $('#reactor').classList.remove('busy');save()}
 $('#f').onsubmit=e=>{e.preventDefault();const t=$('#in').value.trim();if(!t)return;$('#in').value='';send(t)};
