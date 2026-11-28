@@ -35,7 +35,7 @@ async function start(){
   r.mr.onstop=()=>{if(r.cancel||!r.done)return;finishGemini(r)};r.mr.start(250);r.t0=Date.now();$('#rh').textContent=S('cancel')
  }else{
   if(!SR_){cleanup();say(S('nosr'));return}
-  const sr=new SR_();r.sr=sr;sr.lang=AR()||/[\u0600-\u06ff]/.test(inp.value)?'ar-EG':'en-US';sr.interimResults=true;sr.continuous=true;r.text='';r.interim='';
+  const sr=new SR_();r.sr=sr;sr.lang=(window.SPCODE&&window.SPCODE())||(AR()||/[\u0600-\u06ff]/.test(inp.value)?'ar-EG':'en-US');sr.interimResults=true;sr.continuous=true;r.text='';r.interim='';
   sr.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){r.text+=e.results[i][0].transcript+' ';}else it+=e.results[i][0].transcript}r.interim=it};
   sr.onerror=e=>{if(e.error=='not-allowed'||e.error=='service-not-allowed'){r.cancel=true;cleanup();if(window.island)island('idle',T('idle'));say(S('nomic'))}else if(e.error!='no-speech'&&e.error!='aborted'){r.cancel=true;cleanup();if(window.island)island('err',S('fail'));say(S('fail'))}};
   sr.onend=()=>{if(rec!==r||r.cancel)return;if(!r.done){r.text+=(r.interim||'')+' ';r.interim='';try{sr.start()}catch{try{const n=new SR_();n.lang=sr.lang;n.interimResults=true;n.continuous=true;n.onresult=sr.onresult;n.onerror=sr.onerror;n.onend=sr.onend;r.sr=n;n.start()}catch{}}return}const t=(r.text+' '+(r.interim||'')).trim();cleanup();deliver(t)};
@@ -57,7 +57,7 @@ async function toWav(blob){const ab=await blob.arrayBuffer();const ac=new (windo
 async function gemText(key,b64){
  for(const m of ['gemini-flash-latest','gemini-flash-lite-latest']){
   try{const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
-   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this ENTIRE voice message word for word, from the first word to the last. Do not summarize, do not skip or shorten anything, include every sentence. The speaker usually speaks Egyptian Arabic (may mix English words). Return only the transcript text in the original language and script, nothing else. If there is no speech, return an empty string.'},{inline_data:{mime_type:'audio/wav',data:b64}}]}]})});clearTimeout(t);
+   const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this ENTIRE voice message word for word, from the first word to the last. Do not summarize, do not skip or shorten anything, include every sentence. The speaker usually speaks Egyptian Arabic (may mix English words). '+(window.SPLANG&&window.SPLANG()=='en'?'The speaker speaks English. ':'The language is Egyptian Arabic (possibly with English words), never Spanish or other languages. ')+'Return only the transcript text in the original language and script, nothing else. If there is no speech, return an empty string.'},{inline_data:{mime_type:'audio/wav',data:b64}}]}]})});clearTimeout(t);
    if(!r.ok)continue;const j=await r.json();const tx=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();if(tx)return tx}catch{}}
  return ''}
 async function finishGemini(r){
