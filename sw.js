@@ -1,4 +1,4 @@
-const C='jarvis-v16',F=['fx.js','voice.js','builder.js','live.js','install.js','offline.js','style.js','convert.js','abilities.js','./','index.html','app.css','app.js','manifest.json','icon.svg'];
+const C='jarvis-v17',F=['fx.js','voice.js','builder.js','builder3.js','live.js','install.js','offline.js','style.js','convert.js','abilities.js','./','index.html','app.css','app.js','manifest.json','icon.svg'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>/^jarvis-v/.test(k)&&k!=C).map(k=>caches.delete(k)))).then(()=>clients.claim())));
 const CDN=/^(esm\.run|cdn\.jsdelivr\.net)$/;
