@@ -1,7 +1,7 @@
 /* In-app abilities Jarvis can honestly use. Everything is local to this device. */
 (()=>{
 const $=s=>document.querySelector(s),ar=()=>(localStorage.j_lang||'en')=='ar',T_=(a,e)=>ar()?a:e;
-const FILES=['index.html','app.css','app.js','fx.js','voice.js','live.js','builder.js','convert.js','offline.js','style.js','install.js','abilities.js','sw.js','manifest.json','icon.svg'];
+const FILES=['index.html','app.css','app.js','fx.js','voice.js','live.js','builder.js','builder3.js','abilities2.js','convert.js','offline.js','style.js','install.js','abilities.js','sw.js','manifest.json','icon.svg'];
 async function sourceZip(){const z=window.__conv&&window.__conv.zipBin;if(!z)throw Error('zip tool not loaded');const out=[];
  for(const f of FILES){const r=await fetch(f,{cache:'reload'});if(!r.ok)continue;out.push({name:'jarvis/'+f,data:new Uint8Array(await r.arrayBuffer())})}
  out.push({name:'jarvis/README.txt',data:'Jarvis source (static PWA). Open index.html through any static web server. No API keys or personal data are included: keys and chats live only in the browser that runs it.\nLive site: '+location.origin+location.pathname+'\n'});
