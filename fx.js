@@ -7,8 +7,7 @@ function applyLang(){document.documentElement.lang=LANG;document.documentElement
  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=T(e.dataset.i));
  document.querySelectorAll('[data-ip]').forEach(e=>e.placeholder=T(e.dataset.ip));
  const g=document.querySelector('#log [data-g]');if(g)g.firstChild.textContent=T('greet');
- document.querySelector('#langlbl').textContent=LANG=='ar'?'EN':'AR';
- document.querySelectorAll('.tr-btn').forEach(b=>b.textContent='🌐 '+T('translate'))}
+ document.querySelector('#langlbl').textContent=LANG=='ar'?'EN':'AR';}
 document.querySelector('#langbtn').onclick=()=>{LANG=LANG=='ar'?'en':'ar';localStorage.j_lang=LANG;applyLang()};
 /* island */
 const isl=document.querySelector('#island'),islT=document.querySelector('#island_t'),islP=document.querySelector('#island_p');
@@ -20,9 +19,9 @@ window.setStatus=function(t){_ss&&_ss(t);
  else if(/^online/.test(t)){island('done',T('idle'),(t.split('· ')[1]||''));setTimeout(()=>{if(isl.dataset.state=='done')island('idle',T('idle'))},4000)}};
 const _bgo=document.querySelector('#bgo');if(_bgo)new MutationObserver(()=>{if(/Building/.test(_bgo.textContent))island('build',T('building'));else if(isl.dataset.state=='build')island('idle',T('idle'))}).observe(_bgo,{childList:true,characterData:true,subtree:true});
 window.island=island;
-/* translate button on assistant messages */
+/* (text translate feature removed) */
 const log=document.querySelector('#log');
-function decorate(){log.querySelectorAll('.m.a:not([data-g])').forEach(m=>{if(m.textContent.trim()==='…'||m.querySelector('.tr-btn,.trout'))return;const b=document.createElement('button');b.className='tr-btn';b.textContent='🌐 '+T('translate');b.onclick=async()=>{const src=(m.firstChild.textContent||'').trim();const to=/[\u0600-\u06ff]/.test(src)?'English':'Arabic';b.disabled=true;island('think',T('thinking'));try{const out=await ask([{role:'system',content:'Translate the user text to '+to+'. Output only the translation.'},{role:'user',content:src}]);const d=document.createElement('div');d.className='trout';d.textContent=out;m.append(d)}catch(e){alert(e.message)}b.remove();island('idle',T('idle'))};m.append(b)})}
+function decorate(){log.querySelectorAll('.tr-btn,.trout').forEach(e=>e.remove())}
 new MutationObserver(()=>{decorate();document.body.classList.toggle('chatting',log.querySelectorAll('.m').length>1)}).observe(log,{childList:true,subtree:true,characterData:true});
 /* background stars + horizon glow */
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
