@@ -65,6 +65,7 @@ async function finishGemini(r){
  if(window.island)island('think',S('stt'));
  try{const b64=await toWav(new Blob(chunks,{type}));let t=await gemText(key,b64);if(!t){await new Promise(z=>setTimeout(z,700));t=await gemText(key,b64)}deliver(t)}catch{if(window.island)island('err',S('fail'));say(S('fail'))}}
 function deliver(t){t=(t||'').trim();if(window.island)island('idle',T('idle'));if(!t){say(S('empty'));return}window.__v=1;try{say((AR()?'سمعت: ':'Heard: ')+(t.length>80?t.slice(0,80)+'…':t))}catch{}inp.value=t;form.requestSubmit()}
+window.__rec={start:async()=>{await start();if(rec)lock()},stop:s=>stop(s)};
 /* gestures */
 let sx=0,sy=0,down=false;
 mic.addEventListener('pointerdown',e=>{e.preventDefault();down=true;sx=e.clientX;sy=e.clientY;try{mic.setPointerCapture(e.pointerId)}catch{}start()});
