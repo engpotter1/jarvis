@@ -104,5 +104,6 @@ const _post=window.post;if(typeof _post=='function')window.post=function(t){cons
 /* language/tab hooks */
 document.querySelector('#langbtn')&&document.querySelector('#langbtn').addEventListener('click',()=>setTimeout(setLabels,60));
 setLabels();showPane('prev');openFile(P.active);render();
-window.__builder={P:()=>P,makeZip,parseFiles,bundle,render};
+function applyFiles(f,replace){if(replace)P.files={};Object.assign(P.files,f);const ks=Object.keys(f);P.active=ks.includes('index.html')?'index.html':(ks[0]||P.active);prevPath='';persist();openFile(P.active);render()}
+window.__builder={P:()=>P,makeZip,parseFiles,bundle,render,applyFiles,entry,showPane,msg,setP:o=>{P=o;if(!P.files)P={files:{},active:''};persist();openFile(P.active);render()}};
 })();
