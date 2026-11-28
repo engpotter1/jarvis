@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s),LS=localStorage;
 const AR=()=>(LS.j_lang||'en')=='ar';
 const VOICES=[['Achird','Friendly'],['Charon','Informative'],['Puck','Upbeat'],['Orus','Firm'],['Zubenelgenubi','Casual'],['Sadaltager','Knowledgeable'],['Fenrir','Excitable'],['Iapetus','Clear'],['Algieba','Smooth'],['Umbriel','Easy-going'],['Kore','Firm (f)'],['Zephyr','Bright (f)'],['Aoede','Breezy (f)'],['Sulafat','Warm (f)'],['Leda','Youthful (f)'],['Callirrhoe','Easy-going (f)']];
 const STYLE='Speak casual Egyptian Arabic (Cairo street dialect, not formal Arabic), like a relaxed close friend chatting. Natural conversational pace, warm, a little playful, short natural pauses. Pronounce ق as a glottal stop and ج as hard g the Egyptian way.';
-let V;try{V=JSON.parse(LS.j_voice||'{}')}catch{V={}}V=Object.assign({engine:'gemini',voice:'Achird',model:'gemini-3.8-flash-tts'},V);
+let V;try{V=JSON.parse(LS.j_voice||'{}')}catch{V={}}V=Object.assign({engine:'gemini',voice:'Achird',model:'gemini-3.8-flash-lite-tts'},V);if(!V.fast2){V.fast2=1;V.model='gemini-3.8-flash-lite-tts'}
 const saveV=()=>LS.j_voice=JSON.stringify(V);
 const T_=(a,e)=>AR()?a:e;
 /* key: only the primary provider, only if it is Gemini */
@@ -14,7 +14,8 @@ let AC=null;const ctx=()=>{if(!AC)AC=new (window.AudioContext||window.webkitAudi
 ['pointerdown','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>{try{ctx()}catch{}},{once:false,passive:true}));
 /* text cleaning for speech */
 function clean(t){return t.replace(/```[\s\S]*?```/g,' ').replace(/\n?via .*$/gm,'').replace(/https?:\/\/\S+/g,' ').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/[*_#>`~|]/g,'').replace(/^\s*[-•]\s+/gm,'').replace(/\n+/g,'. ').replace(/\s+/g,' ').trim()}
-function chunks(t){const s=t.split(/(?<=[.!?؟،…])\s+/),out=[];let cur='';s.forEach(x=>{if((cur+' '+x).length>200&&cur){out.push(cur);cur=x}else cur=(cur?cur+' ':'')+x});if(cur)out.push(cur);return out.slice(0,12)}
+function chunks(t){const sn=t.split(/(?<=[.!?؟…])\s+/);if(sn.length<2)return chunks0(t);const first=sn[0].length>160?null:sn[0];if(!first)return chunks0(t);return [first,...chunks0(sn.slice(1).join(' '))].slice(0,12)}
+function chunks0(t){const s=t.split(/(?<=[.!?؟،…])\s+/),out=[];let cur='';s.forEach(x=>{if((cur+' '+x).length>200&&cur){out.push(cur);cur=x}else cur=(cur?cur+' ':'')+x});if(cur)out.push(cur);return out.slice(0,12)}
 /* decode */
 const b64u8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
 function findAudio(o,acc=[]){if(!o||typeof o!='object')return acc;const d=o.data||(o.inlineData&&o.inlineData.data)||(o.inline_data&&o.inline_data.data);const m=o.mime_type||o.mimeType||(o.inlineData&&o.inlineData.mimeType)||(o.inline_data&&o.inline_data.mime_type)||'';if(typeof d=='string'&&d.length>400&&(/audio|wav|l16|pcm/i.test(m)||!m))acc.push({d,m});for(const k in o)if(typeof o[k]=='object')findAudio(o[k],acc);return acc}
@@ -23,7 +24,9 @@ async function toBuffer(a){const u=b64u8(a.d);const c=ctx();if(u[0]==0x52&&u[1]=
 /* Gemini TTS: Interactions API (3.8 models) first, then generateContent TTS models */
 window.__ttsLast={};
 async function post(url,key,body,ms=40000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)});if(!r.ok)throw Error(r.status+' '+(await r.text()).slice(0,140));return await r.json()}finally{clearTimeout(t)}}
-async function geminiTTS(text,key,opt={}){const voice=opt.voice||V.voice,errs=[];const order=(sessionStorage.j_tts_ok||'int').split(',');
+const CACHE=new Map();
+async function geminiTTS(text,key,opt={}){const voice=opt.voice||V.voice,errs=[];const ck=voice+'|'+V.model+'|'+text;if(CACHE.has(ck))return CACHE.get(ck);const out=await geminiTTS0(text,key,opt,voice,errs);CACHE.set(ck,out);if(CACHE.size>24)CACHE.delete(CACHE.keys().next().value);return out}
+async function geminiTTS0(text,key,opt,voice,errs){const order=(sessionStorage.j_tts_ok||'int').split(',');
  const tries={
   int:async()=>{for(const m of [V.model,V.model.includes('lite')?'gemini-3.8-flash-tts':'gemini-3.8-flash-lite-tts']){try{const j=await post('https://generativelanguage.googleapis.com/v1beta/interactions',key,{model:m,input:[{type:'user_input',content:[{type:'text',text,annotations:[{type:'speech_metadata',style:STYLE}]}]}],response_format:{type:'audio'},generation_config:{speech_config:[{voice}]}});const a=findAudio(j)[0];if(a)return {buf:await toBuffer(a),eng:'interactions/'+m}}catch(e){errs.push(m+': '+e.message)}}throw Error('x')},
   gen:async()=>{for(const m of ['gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts']){try{const j=await post('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',key,{contents:[{parts:[{text:STYLE+'\n\n'+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}});const a=findAudio(j)[0];if(a)return {buf:await toBuffer(a),eng:'generateContent/'+m}}catch(e){errs.push(m+': '+e.message)}}throw Error('x')}};
@@ -34,12 +37,21 @@ let playTok=0,cur=null;
 function stopAll(){playTok++;try{cur&&cur.stop()}catch{}cur=null;if(window.speechSynthesis)speechSynthesis.cancel();document.body.classList.remove('speaking')}
 function playBuf(buf,tok){return new Promise(res=>{if(tok!==playTok)return res();const c=ctx(),s=c.createBufferSource();s.buffer=buf;s.connect(c.destination);cur=s;s.onended=()=>res();s.start()})}
 function toast(t){const e=$('#vtoast');if(!e)return;e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
-async function say(raw,opt={}){stopAll();const tok=playTok,text=clean(raw);if(!text)return;const key=gemKey();
- if(V.engine=='gemini'&&key){const parts=chunks(text);const jobs=parts.map((p,i)=>i<2?geminiTTS(p,key,opt):null);document.body.classList.add('speaking');
-  try{for(let i=0;i<parts.length;i++){if(tok!==playTok)return;if(!jobs[i])jobs[i]=geminiTTS(parts[i],key,opt);if(jobs[i+2]===undefined&&parts[i+2])jobs[i+2]=geminiTTS(parts[i+2],key,opt);const b=await jobs[i];await playBuf(b,tok)}document.body.classList.remove('speaking');return}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let warmed=0;function warm(){if(warmed||!gemKey())return;warmed=1;try{fetch('https://generativelanguage.googleapis.com/',{mode:'no-cors',cache:'no-store'}).catch(()=>{})}catch{}}
+['pointerdown','touchstart'].forEach(e=>document.addEventListener(e,warm,{passive:true}));
+async function say(raw,opt={}){stopAll();const tok=playTok,text=clean(raw);if(!text)return;const key=gemKey();const t0=performance.now();window.__ttsMs={};
+ if(V.engine=='gemini'&&key){const parts=chunks(text);const jobs=parts.map((p,i)=>i<3?geminiTTS(p,key,opt):null);jobs.forEach(j=>j&&j.catch(()=>{}));document.body.classList.add('speaking');toast(T_('بحمّل الصوت…','Loading voice…'));
+  try{let started=false;for(let i=0;i<parts.length;i++){if(tok!==playTok)return;if(!jobs[i]){jobs[i]=geminiTTS(parts[i],key,opt);jobs[i].catch(()=>{})}if(parts[i+3]&&jobs[i+3]===null){jobs[i+3]=geminiTTS(parts[i+3],key,opt);jobs[i+3].catch(()=>{})}
+    let b;if(i==0&&V.fast!==0){const r=await Promise.race([jobs[0].then(x=>({x})),wait(1500).then(()=>null)]);if(tok!==playTok)return;
+      if(r)b=r.x;else{window.__ttsMs.slow=true;const bs=window.__browserSpeak?window.__browserSpeak(parts[0]):null;if(bs)await bs;if(tok!==playTok)return;started=true;window.__ttsMs.firstMs=Math.round(performance.now()-t0);window.__ttsMs.via='browser-first-chunk';continue}}
+    else b=await jobs[i];
+    if(tok!==playTok)return;if(!started){started=true;window.__ttsMs.firstMs=Math.round(performance.now()-t0);window.__ttsMs.via='gemini';const e=$('#vtoast');if(e)e.hidden=true}
+    await playBuf(b,tok)}
+   document.body.classList.remove('speaking');window.__ttsMs.totalMs=Math.round(performance.now()-t0);return}
   catch(e){document.body.classList.remove('speaking');if(tok!==playTok)return;toast(T_('الصوت الطبيعي مش شغال دلوقتي، هستخدم صوت المتصفح.','Natural voice failed, using the browser voice.'))}}
- (window.__browserSpeak||(()=>{}))(text)}
-window.__tts={say,stop:stopAll,gemKey,geminiTTS,V:()=>V,clean,chunks};
+ window.__ttsMs.via='browser';(window.__browserSpeak||(()=>{}))(text)}
+window.__tts={say,ms:()=>window.__ttsMs,stop:stopAll,gemKey,geminiTTS,V:()=>V,clean,chunks};
 /* Settings block */
 const set=$('#set'),saveRow=$('#s_save')&&$('#s_save').parentElement;
 if(set&&saveRow){const box=document.createElement('div');box.id='vbox';box.innerHTML=`<h4 id="vh"></h4><p class="hint" id="vp"></p>
