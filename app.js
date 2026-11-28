@@ -41,6 +41,7 @@ async function callOne(p,messages,ms=30000){
   const j=await r.json();const txt=j.choices?.[0]?.message?.content;if(!txt)throw Error('empty reply');return txt}
  finally{clearTimeout(t)}}
 async function ask(messages,ms){
+ if(window.__offline&&window.__offline.should())return window.__offline.ask(messages);
  const kf=p=>p.keyFrom?(cfg.chain.find(c=>c.id===p.keyFrom)||{}).key||'':p.key;
  const usable=cfg.chain.filter(p=>p.on&&p.url&&p.model&&(kf(p)||p.nokey)).map(p=>({...p,key:kf(p)}));
  if(!usable.length){const er=Error('nokey');er.code='nokey';throw er}
