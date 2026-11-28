@@ -88,7 +88,7 @@ btn.onclick=async()=>{if(busy)return;const p=$('#bp').value.trim();if(!p)return;
   else if(!code){l.cls='bad';l.t=T('جاهز، بس مكتبة خارجية ماتحمّلتش (النت؟)','Done, but an external library did not load (offline?)');l.x=R.pr.net.slice(0,2).join('; ')}
   else{l.cls='bad';l.t=T('اتبنى بس لسه فيه '+code+' خطأ بعد '+R.fixes+' محاولة تصليح','Built, but '+code+' error(s) remain after '+R.fixes+' repair attempt(s)');l.x=R.pr.code.slice(0,2).join('; ')}
   if(R.pr.env.length)l.x=(l.x?l.x+' ':'')+T('(WebGL مش متاح هنا)','(WebGL unavailable in the test sandbox)');
-  save();draw();window.__lastBuild={fixes:R.fixes,code:R.pr.code,net:R.pr.net,env:R.pr.env}}
+  save();draw();if(R.changed||true)dispatchEvent(new CustomEvent('jbuilt',{detail:{prompt:p}}));window.__lastBuild={fixes:R.fixes,code:R.pr.code,net:R.pr.net,env:R.pr.env}}
  catch(e){const l=H[H.length-1];if(l&&l.r=='j'){delete l.run;l.cls='bad';l.t=e.code==='nokey'?T('محتاج مفتاح Gemini من الإعدادات.','Add a Gemini key in Settings first.'):T('فشل: ','Failed: ')+e.message;l.x=''}save();draw();window.__lastBuild={error:e.message}}
  busy=false;btn.disabled=false;btn.textContent=T('ابنِ','Build')};
 document.querySelector('#langbtn')&&document.querySelector('#langbtn').addEventListener('click',()=>setTimeout(()=>{btn.textContent=T('ابنِ','Build');draw()},80));
